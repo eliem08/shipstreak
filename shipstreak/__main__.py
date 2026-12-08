@@ -7,8 +7,16 @@ from datetime import date, timedelta
 from .core import Kudos, export_log, leaderboard, read_repo, records, streaks, summary, weekly
 
 
-def _load(repos):
+def _load(repos, github=(), weeks=26):
+    from .github import GitHubError
+    from .github import commits as gh_commits
+
     commits = []
+    for spec in github or ():
+        try:
+            commits += gh_commits(spec, weeks)
+        except GitHubError as e:
+            raise ValueError(str(e)) from None
     for r in repos:
         try:
             commits += read_repo(r)
@@ -21,13 +29,17 @@ def build_parser():
     ap = argparse.ArgumentParser(prog="shipstreak")
     sub = ap.add_subparsers(dest="cmd", required=True)
     src = "git repo folders, or files from `shipstreak export`"
+    gh = "a GitHub organisation, user or owner/repo to read through the API (repeatable)"
     for name in ("week", "streak"):
         p = sub.add_parser(name)
-        p.add_argument("repos", nargs="+", help=src)
+        p.add_argument("repos", nargs="*", help=src)
         p.add_argument("--author")
+        p.add_argument("--github", action="append", default=[], help=gh)
     b = sub.add_parser("board")
-    b.add_argument("repos", nargs="+", help=src)
+    b.add_argument("repos", nargs="*", help=src)
     b.add_argument("--weeks", type=int, default=4)
+    b.add_argument("--github", action="append", default=[], help=gh)
+    b.add_argument("--out", help="also write a one-file team leaderboard page")
     ex = sub.add_parser("export", help="write a repo's history to stdout, ready to upload to the web app")
     ex.add_argument("repo")
     ex.add_argument("--since", help="e.g. 2026-01-01 or '12 weeks ago'")
@@ -51,9 +63,20 @@ def _run(argv=None):
     if a.cmd == "export":
         sys.stdout.write(export_log(a.repo, a.since))
         return 0
-    commits = _load(a.repos)
+    if not a.repos and not a.github:
+        raise ValueError("give repo folders, exported histories, or --github")
+    if a.cmd == "board" and not 1 <= a.weeks <= 104:
+        raise ValueError("--weeks must be between 1 and 104")
+    commits = _load(a.repos, a.github, a.weeks + 1 if a.cmd == "board" else 26)
     if a.cmd == "board":
-        for i, r in enumerate(leaderboard(commits, date.today() - timedelta(weeks=a.weeks)), 1):
+        board = leaderboard(commits, date.today() - timedelta(weeks=a.weeks))
+        if a.out:
+            from .board_html import render
+
+            with open(a.out, "w", encoding="utf-8") as fh:
+                fh.write(render(board, commits, a.weeks))
+            print(f"wrote {a.out}")
+        for i, r in enumerate(board, 1):
             print(
                 f"{i:>2}. {r['author']:<24} {r['ships']:>4} ships  {r['active_days']:>3} days  {r['commits']:>5} commits"
             )

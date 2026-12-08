@@ -97,6 +97,24 @@ shipstreak streak ~/code/* --author eliem08
 shipstreak board ~/code/* --weeks 4
 ```
 
+## A whole team from GitHub, and a board page
+
+```bash
+export GITHUB_TOKEN=ghp_...          # private repos, and 5,000 requests an hour instead of 60
+shipstreak board --github my-org --weeks 4 --out board.html
+shipstreak streak --github my-org/api --author sam
+```
+
+- **`--github`** takes an organisation, a user or `owner/repo`, and can be repeated or mixed with local folders.
+  Forks and archived repositories are skipped, with up to 100 repositories and 1,000 commits each.
+- **One person per account:** people are grouped by the GitHub account each commit is linked to, so someone who
+  commits from two email addresses counts once. On a real account this merged one person's two identities into
+  one row.
+- **What counts as a ship:** the commit-list API does not say how many files a commit changed, so a `feat:`
+  commit read from GitHub counts as a ship even if it was empty. Tags and merged pull requests count as before.
+- **`board --out`** writes a one-file page with the leaderboard and the team's ships for every week, quiet
+  weeks included.
+
 ## Roadmap
 
 - GitHub / GitLab OAuth for remote repos + deploy events (Vercel, Fly) as ships
